@@ -96,7 +96,7 @@ CREATE TABLE tickets (
 CREATE TABLE resource_reservations(
     id INT AUTO_INCREMENT PRIMARY KEY,
     resource_id INT NOT NULL,
-    ticket_id INT NOT NULL, --Wait for 'Tickets' table to link
+    ticket_id INT NOT NULL, 
     start_time TIMESTAMP NOT NULL,
     end_time TIMESTAMP NOT NULL,
     status VARCHAR(30) NOT NULL,
@@ -120,7 +120,7 @@ CREATE TABLE payments(
     currency VARCHAR(10) NOT NULL DEFAULT 'RON',
     status VARCHAR(30) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    paid_at TIMESTAMP,
+    paid_at TIMESTAMP NULL,
 
     CONSTRAINT fk_payments_tickets
     FOREIGN KEY (ticket_id) REFERENCES tickets(id)

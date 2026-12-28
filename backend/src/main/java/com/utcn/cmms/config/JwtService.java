@@ -40,7 +40,8 @@ public class JwtService {
 
     public String generateToken(User user) {
         Map<String, Object> extraClaims = new HashMap<>();
-        extraClaims.put("userId", user.getId());
+        // Internal DB userId is intentionally omitted from the JWT payload (Base64Url-visible).
+        // Use the 'sub' claim (username) externally; backend controllers access the ID via @AuthenticationPrincipal.
         List<String> roles = user.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .toList();

@@ -46,7 +46,6 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(Map.of(
-                "id", user.getId(),
                 "username", user.getUsername(),
                 "email", user.getEmail(),
                 "roles", user.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList()

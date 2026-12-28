@@ -121,7 +121,6 @@ public class AuthService {
         return new AuthResponse(
                 accessToken,
                 refreshToken,
-                user.getId(),
                 user.getUsername(),
                 roles
         );

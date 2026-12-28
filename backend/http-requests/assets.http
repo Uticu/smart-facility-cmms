@@ -1,0 +1,87 @@
+### 1. Login as CLIENT (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "client1",
+  "password": "password"
+}
+
+> {% client.global.set("client_token", response.body.accessToken); %}
+
+### 2. Try creating an asset as CLIENT (Expected: 403 Forbidden)
+POST http://localhost:8080/api/v1/assets
+Authorization: Bearer {{client_token}}
+Content-Type: application/json
+
+{
+  "serialNumber": "HVAC-001",
+  "name": "Daikin VRV Unit A",
+  "category": "HVAC",
+  "location": "Building A - Roof",
+  "installationDate": "2024-05-10T09:00:00"
+}
+
+### 3. Login as ADMIN (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "password"
+}
+
+> {% client.global.set("admin_token", response.body.accessToken); %}
+
+### 4. Create asset as ADMIN (Expected: 201 Created, no id in response)
+POST http://localhost:8080/api/v1/assets
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "serialNumber": "HVAC-001",
+  "name": "Daikin VRV Unit A",
+  "category": "HVAC",
+  "location": "Building A - Roof",
+  "installationDate": "2024-05-10T09:00:00"
+}
+
+> {% client.global.set("asset_serial", response.body.serialNumber); %}
+
+### 5. Create duplicate serialNumber (Expected: 409 Conflict)
+POST http://localhost:8080/api/v1/assets
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "serialNumber": "HVAC-001",
+  "name": "Duplicate Unit",
+  "category": "HVAC",
+  "location": "Building B"
+}
+
+### 6. List assets with pagination and single filter (Expected: 200 OK)
+GET http://localhost:8080/api/v1/assets?location=Building&page=0&size=5&sort=name,asc
+Authorization: Bearer {{client_token}}
+
+### 7. Get single asset by serialNumber (Expected: 200 OK)
+GET http://localhost:8080/api/v1/assets/{{asset_serial}}
+Authorization: Bearer {{client_token}}
+
+### 8. Update asset (Expected: 200 OK)
+PUT http://localhost:8080/api/v1/assets/{{asset_serial}}
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "serialNumber": "HVAC-001",
+  "name": "Daikin VRV Unit A (Revised)",
+  "category": "HVAC",
+  "location": "Building A - Roof North",
+  "status": "UNDER_MAINTENANCE",
+  "installationDate": "2024-05-10T09:00:00"
+}
+
+### 9. Decommission asset / soft-delete (Expected: 200 OK, status = DECOMMISSIONED)
+DELETE http://localhost:8080/api/v1/assets/{{asset_serial}}
+Authorization: Bearer {{admin_token}}

@@ -1,0 +1,104 @@
+### 1. Login as CLIENT (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "client1",
+  "password": "password"
+}
+
+> {% client.global.set("client_token", response.body.accessToken); %}
+
+### 2. CLIENT cannot access inventory (Expected: 403 Forbidden)
+GET http://localhost:8080/api/v1/inventory
+Authorization: Bearer {{client_token}}
+
+### 3. Login as ADMIN (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "password"
+}
+
+> {% client.global.set("admin_token", response.body.accessToken); %}
+
+### 4. Create new inventory item (Expected: 201 Created, version = 0, no id)
+POST http://localhost:8080/api/v1/inventory
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "sku": "SKU-TEST-001",
+  "name": "Test Relay Module",
+  "description": "24V relay module for optimistic locking verification",
+  "stockQuantity": 10,
+  "minRestockThreshold": 5,
+  "unitPrice": 75.00
+}
+
+> {%
+    if (response.status === 201 && response.body.sku) {
+        client.global.set("test_sku", response.body.sku);
+    }
+%}
+
+### 5. List catalog paginated (Expected: 200 OK)
+GET http://localhost:8080/api/v1/inventory?page=0&size=10&sort=sku,asc
+Authorization: Bearer {{admin_token}}
+
+### 6. Deduct stock across threshold (Expected: 200 OK, stockQuantity = 4, lowStock = true, version = 1 + LOW STOCK ALERT in console)
+POST http://localhost:8080/api/v1/inventory/{{test_sku}}/deduct
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "quantity": 6
+}
+
+### 7. Query low-stock warnings (Expected: 200 OK, includes SKU-TEST-001 and OIL-HYD-003)
+GET http://localhost:8080/api/v1/inventory/low-stock
+Authorization: Bearer {{admin_token}}
+
+### 8. Deduct more than available (Expected: 409 Conflict)
+POST http://localhost:8080/api/v1/inventory/{{test_sku}}/deduct
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "quantity": 10
+}
+
+### 9. Simulate stale concurrent version (Expected: 409 Conflict)
+POST http://localhost:8080/api/v1/inventory/{{test_sku}}/deduct
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "quantity": 1,
+  "expectedVersion": 0
+}
+
+### 10. Manual restock adjustment with current version (Expected: 200 OK, stockQuantity = 19, lowStock = false, version = 2)
+POST http://localhost:8080/api/v1/inventory/{{test_sku}}/adjust
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "delta": 15,
+  "expectedVersion": 1
+}
+
+### 11. Update item metadata (Expected: 200 OK, version = 3)
+PUT http://localhost:8080/api/v1/inventory/{{test_sku}}
+Authorization: Bearer {{admin_token}}
+Content-Type: application/json
+
+{
+  "name": "Test Relay Module v2",
+  "description": "Updated description",
+  "minRestockThreshold": 5,
+  "unitPrice": 82.50,
+  "expectedVersion": 2
+}

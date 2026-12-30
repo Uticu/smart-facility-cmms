@@ -1,0 +1,48 @@
+### 1. Login as CLIENT (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "client1",
+  "password": "password"
+}
+
+> {% client.global.set("client_token", response.body.accessToken); %}
+
+### 2. Webhook with tampered signature and NO JWT (Expected: 400 Bad Request, NOT 403)
+POST http://localhost:8080/api/v1/payments/webhook
+Content-Type: application/json
+Stripe-Signature: t=1700000000,v1=invalid_signature
+
+{
+  "id": "evt_test_fake",
+  "type": "payment_intent.succeeded"
+}
+
+### 3. Create PaymentIntent for ticket 1 (Expected: 201 Created, needs valid STRIPE_SECRET_KEY)
+POST http://localhost:8080/api/v1/payments/create-intent
+Authorization: Bearer {{client_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "laborHours": 2.50,
+  "consumedParts": [
+    { "sku": "FLT-HVAC-001", "quantity": 2 }
+  ],
+  "currency": "RON"
+}
+
+> {%
+    if (response.status === 201 && response.body.paymentIntentId) {
+        client.global.set("payment_intent_id", response.body.paymentIntentId);
+    }
+%}
+
+### 4. Inspect saved PENDING payment by ticket (Expected: 200 OK)
+GET http://localhost:8080/api/v1/payments/ticket/1
+Authorization: Bearer {{client_token}}
+
+### 5. Inspect payment by PaymentIntent ID (Expected: 200 OK)
+GET http://localhost:8080/api/v1/payments/{{payment_intent_id}}
+Authorization: Bearer {{client_token}}

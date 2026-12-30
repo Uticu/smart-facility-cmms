@@ -1,0 +1,117 @@
+### 1. Login as CLIENT (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "client1",
+  "password": "password"
+}
+
+> {% client.global.set("client_token", response.body.accessToken); %}
+
+### 2. CLIENT cannot reserve resources (Expected: 403 Forbidden)
+POST http://localhost:8080/api/v1/resources/reserve
+Authorization: Bearer {{client_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "resourceSerialNumbers": ["TOOL-THERM-001"],
+  "startTime": "2026-12-31T10:00:00",
+  "endTime": "2026-12-31T12:00:00"
+}
+
+### 3. Login as DISPATCHER (Expected: 200 OK)
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "username": "dispatcher",
+  "password": "password"
+}
+
+> {% client.global.set("dispatcher_token", response.body.accessToken); %}
+
+### 4. Check available resources before booking (Expected: 200 OK)
+GET http://localhost:8080/api/v1/resources/availability?startTime=2026-12-31T10:00:00&endTime=2026-12-31T12:00:00
+Authorization: Bearer {{dispatcher_token}}
+
+### 5. Reserve tool + spare part (Expected: 201 Created, deducts 2 from FLT-HVAC-001)
+POST http://localhost:8080/api/v1/resources/reserve
+Authorization: Bearer {{dispatcher_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "resourceSerialNumbers": ["TOOL-THERM-001"],
+  "requiredParts": [
+    { "sku": "FLT-HVAC-001", "quantity": 2 }
+  ],
+  "startTime": "2026-12-31T10:00:00",
+  "endTime": "2026-12-31T12:00:00"
+}
+
+> {%
+    if (response.status === 201 && response.body.length > 0) {
+        client.global.set("reservation_id", response.body[0].reservationId);
+    }
+%}
+
+### 6. Try overlapping reservation [11:00 - 13:00] (Expected: 409 Conflict)
+POST http://localhost:8080/api/v1/resources/reserve
+Authorization: Bearer {{dispatcher_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "resourceSerialNumbers": ["TOOL-THERM-001"],
+  "startTime": "2026-12-31T11:00:00",
+  "endTime": "2026-12-31T13:00:00"
+}
+
+### 7. Reserve contiguous slot [12:00 - 14:00] (Expected: 201 Created — NO overlap)
+POST http://localhost:8080/api/v1/resources/reserve
+Authorization: Bearer {{dispatcher_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "resourceSerialNumbers": ["TOOL-THERM-001"],
+  "startTime": "2026-12-31T12:00:00",
+  "endTime": "2026-12-31T14:00:00"
+}
+
+### 8. Try reserving with insufficient spare part stock (Expected: 409 Conflict, tool NOT booked)
+POST http://localhost:8080/api/v1/resources/reserve
+Authorization: Bearer {{dispatcher_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "resourceSerialNumbers": ["TOOL-MULTI-002"],
+  "requiredParts": [
+    { "sku": "OIL-HYD-003", "quantity": 999 }
+  ],
+  "startTime": "2027-01-02T09:00:00",
+  "endTime": "2027-01-02T11:00:00"
+}
+
+### 9. Check specific tool availability on occupied slot (Expected: available = false)
+GET http://localhost:8080/api/v1/resources/TOOL-THERM-001/availability?startTime=2026-12-31T10:30:00&endTime=2026-12-31T11:30:00
+Authorization: Bearer {{dispatcher_token}}
+
+### 10. Release first reservation (Expected: 200 OK, status = RELEASED)
+PATCH http://localhost:8080/api/v1/resources/reservations/{{reservation_id}}/release
+Authorization: Bearer {{dispatcher_token}}
+
+### 11. Re-book released slot [10:00 - 12:00] (Expected: 201 Created)
+POST http://localhost:8080/api/v1/resources/reserve
+Authorization: Bearer {{dispatcher_token}}
+Content-Type: application/json
+
+{
+  "ticketId": 1,
+  "resourceSerialNumbers": ["TOOL-THERM-001"],
+  "startTime": "2026-12-31T10:00:00",
+  "endTime": "2026-12-31T12:00:00"
+}
